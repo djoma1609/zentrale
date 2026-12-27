@@ -190,7 +190,7 @@ const eingetragen = id => { const x = D && (D.aufgaben.find(t => t.id === id) ||
 const antwort = id => { const a = A[id], e = eingetragen(id); return !a || (e && e.am > a.am) ? e : a.wert !== null ? a : null; };
 const fest = i => i.entscheidung && !i.eingetragen;   /* von Hand entschieden, nicht über die App */
 const listenStand = (id, a) => { if(a.wert === "Später") return ""; const e = eingetragen(id);
-  return e && e.wert === a.wert && e.am >= a.am ? "In deiner " + (e.wo || "Liste") + " eingetragen" : MODUS === "vorschau" ? "In der Vorschau wird nichts eingetragen" : "Dein PC trägt es beim nächsten Abgleich ein"; };
+  return e && e.wert === a.wert && e.am >= a.am ? "In deiner " + (e.wo || "Liste") + " eingetragen" : MODUS === "vorschau" ? "In der Vorschau wird nichts eingetragen" : CFG.IS_TEST ? "Auf der Testseite wird nichts eingetragen" : "Dein PC trägt es beim nächsten Abgleich ein"; };
 const ruht = a => a && a.wert === 'Später' && Date.now() - new Date(a.am) < 7 * TAG;
 const offen = t => { const a = antwort(t.id); return !a || (a.wert === 'Später' && !ruht(a)); };
 const offene = () => D.aufgaben.filter(offen).sort((a, b) => a.prio - b.prio);
