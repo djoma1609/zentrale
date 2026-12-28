@@ -255,21 +255,24 @@ const chat = g => { const c = g.fern !== false && /^session_[A-Za-z0-9]+$/.test(
 const PHASE = {entwicklung:'Entwicklung', 'überarbeitung':'Überarbeitung', 'läuft':'Läuft', ruht:'Ruht'};
 const VON = {allein:['gruen', 'Von allein'], claude:['gruen', 'Ruft Claude'], zuruf:['grau', 'Wenn du es sagst']};
 const fuer = a => D.aufgaben.filter(t => t.app === a.id && (offen(t) || FRISCH.has(t.id))).sort((x, y) => x.prio - y.prio);
-/* ohne eigenes erreichbares Gespraech geht es ueber das Hub-Gespraech */
-const hubChat = () => D.apps.filter(a => a.bereich === 'hub').flatMap(a => a.gespraeche).map(chat).find(Boolean) || '';
+/* Kein eigenes Gespraech erreichbar: nie still in ein fremdes springen (Denis, 28.12.2026: Punkte-Reise landete im Hub-Gespraech).
+   Handy: Gibt es gar keines, aber eine Ablage, ein neues dafuer, sonst die Liste der Gespraeche. PC: neues Gespraech. Adressen: Hilfeseiten 14898120 und 14729294 von Claude */
+const ersatz = a => { const q = "?q=" + encodeURIComponent(`Ich möchte an „${a.name}“ weiterarbeiten.${a.links[0] ? ` Die Seite dazu: ${a.links[0].u}` : ""}`), repo = /^[\w.-]+\/[\w.-]+$/.test(a.repo || "") ? a.repo : "";
+  if(PC) return {u:"claude://code/new" + q, t:"Neues Gespräch mit Claude"};
+  return !a.gespraeche.length && repo ? {u:"claude://code/new" + q + "&repo=" + encodeURIComponent(repo), t:"Neues Gespräch mit Claude"} : {u:"claude://code", t:"Gespräch in Claude suchen", liste:true}; };
 const chatKnopf = (l, voll) => { const g = l.find(chat); return g ? knopf(chat(g), "Mit Claude weiterarbeiten", voll) : ""; };
 const uhr = s => tage(s) === 0 ? "heute, " + new Date(s).toLocaleTimeString("de-DE", {hour:"2-digit", minute:"2-digit"}) : wann(s);
 /* Das neueste Gespraech ist hier nicht zu oeffnen: oben sagen, wohin der Knopf stattdessen fuehrt */
 function chatHinweis(l){
   if(!l.length || chat(l[0])) return "";
   const erst = l.find(chat);
-  return `<p class="leise klein">Dein neuestes Gespräch „${esc(l[0].t || "Gespräch")}“ geht nur am PC. Der Knopf öffnet ${erst ? `das ältere „${esc(erst.t || "Gespräch")}“` : "ersatzweise das Hub-Gespräch"}. Fürs Handy musst du im Gespräch am PC „Remote Control“ einschalten.</p>`;
+  return `<p class="leise klein">Dein neuestes Gespräch „${esc(l[0].t || "Gespräch")}“ ist vom Handy aus gerade nicht erreichbar. Der Knopf öffnet ${erst ? `das ältere „${esc(erst.t || "Gespräch")}“` : "deine Gesprächsliste"}. Fürs Handy: Öffne es am PC und schalte dort „Remote Control“ ein.</p>`;
 }
 /* zuletzt benutztes Gespraech zuerst; der Sammler ordnet sie */
 function chatListe(l){
   if(!l.length) return "";
   return `<h3>Gespräche mit Claude</h3><ul class="neues">${l.map(g => { const u = chat(g), ort = g.ort === "cloud" ? "in der Cloud" : g.pc ? "am PC" : "";
-    return `<li style="align-items:center"><div>${esc(g.t || "Gespräch")}<br><span style="white-space:normal">${esc([g === l[0] && g.am ? "Aktuell" : "", g.am ? uhr(g.am) : "", ort].filter(Boolean).join(", "))}</span></div>${u ? knopf(u, "Öffnen") : `<span>nur am PC</span>`}</li>`; }).join("")}</ul>${l.some(g => g.ort === "cloud") ? `<p class="leise klein">Bei Cloud-Gesprächen zählt die letzte gespeicherte Änderung. Neue erscheinen hier erst, wenn Claude dort etwas gespeichert hat.</p>` : ""}`;
+    return `<li style="align-items:center"><div>${esc(g.t || "Gespräch")}<br><span style="white-space:normal">${esc([g === l[0] && g.am ? "Aktuell" : "", g.am ? uhr(g.am) : "", ort].filter(Boolean).join(", "))}</span></div>${u ? knopf(u, "Öffnen") : `<span>gerade nur am PC</span>`}</li>`; }).join("")}</ul>${l.some(g => g.ort === "cloud") ? `<p class="leise klein">Bei Cloud-Gesprächen zählt die letzte gespeicherte Änderung. Neue erscheinen hier erst, wenn Claude dort etwas gespeichert hat.</p>` : ""}`;
 }
 
 function hub(){
@@ -297,13 +300,13 @@ async function holeDokumente(a){
 let OFFEN = '';
 function blatt(){
   const a = D.apps.find(x => x.id === OFFEN); if(!a) return;
-  const [f, t] = ampel(a), du = fuer(a), namen = [a.name, 'alle Projekte', ...(a.gespraeche.some(g => g.pc) ? ['alle Projekte am PC'] : [])], links = a.links.map((l, i) => knopf(ziel(l.u), l.t, i === 0)).join(""), eigen = chatKnopf(a.gespraeche, !links), ch = eigen || knopf(hubChat(), 'Mit Claude im Hub besprechen', !links), vomPC = !PC && (!eigen || a.gespraeche.some(g => g.pc && chat(g)));
+  const [f, t] = ampel(a), du = fuer(a), namen = [a.name, 'alle Projekte', ...(a.gespraeche.some(g => g.pc) ? ['alle Projekte am PC'] : [])], links = a.links.map((l, i) => knopf(ziel(l.u), l.t, i === 0)).join(""), eigen = chatKnopf(a.gespraeche, !links), er = eigen ? null : ersatz(a), ch = eigen || knopf(er.u, er.t, !links), vomPC = !PC && (a.gespraeche.some(g => g.pc && chat(g)));
   const laeufe = D.laeufe.filter(l => l.an && l.wo.includes(a.name)), helfer = D.agenten.filter(h => h.wo.some(w => namen.includes(w)));
   const zeile = (n, x, v) => `<li><div><b>${esc(n)}</b><small>${esc(x)}</small></div><span class="marke m-${v[0]}">${v[1]}</span></li>`;
   const fest = helfer.filter(h => h.von !== 'zuruf'), ruf = helfer.filter(h => h.von === 'zuruf');
   $('#blatt').innerHTML = `<div class="griff"><button class="k" data-zu>Schließen</button></div><div class="reihe">${symbol(a)}<div><h2 id="blattname">${esc(a.name)}</h2><p class="leise">${esc(a.kurz)}</p></div></div>
     <p style="margin-top:12px"><span class="marke m-grau">${esc(PHASE[a.phase])}</span> <span class="marke m-${f}">${esc(t)}</span></p>
-    <div class="akt">${links}${ch}</div>${a.links[0] && a.links[0].am ? `<p class="leise klein">Zuletzt geändert: ${esc(a.links[0].t)}, ${esc(wann(a.links[0].am))}.</p>` : ""}${!links && a.linkFehlt ? `<p class="leise klein">${esc(a.linkFehlt)}</p>` : ''}${!a.gespraeche.length ? '<p class="leise klein">Für diese App ist noch kein eigenes Gespräch hinterlegt. Der Knopf führt deshalb ins Hub-Gespräch.</p>' : ''}${chatHinweis(a.gespraeche)}${vomPC ? '<p class="leise klein">Claude antwortet hier nur, wenn dein PC an ist.</p>' : ''}
+    <div class="akt">${links}${ch}</div>${a.links[0] && a.links[0].am ? `<p class="leise klein">Zuletzt geändert: ${esc(a.links[0].t)}, ${esc(wann(a.links[0].am))}.</p>` : ""}${!links && a.linkFehlt ? `<p class="leise klein">${esc(a.linkFehlt)}</p>` : ''}${er && !a.gespraeche.length ? `<p class="leise klein">Für diese App ist kein Gespräch hinterlegt. ${er.liste ? `Der Knopf öffnet deine Gesprächsliste. Schau, ob dort eines zu „${esc(a.name)}“ steht, sonst beginne ein neues.` : "Der Knopf beginnt ein neues."}</p>` : ''}${chatHinweis(a.gespraeche)}${vomPC ? '<p class="leise klein">Claude antwortet hier nur, wenn dein PC an ist.</p>' : ''}
     <div class="zeile"><b>Stand${a.standVom ? ' ' + esc(wann(a.standVom)) : ''}</b>${esc(a.stand || 'Diese App hat noch keinen Stand gemeldet.')}</div>
     ${a.weiter ? `<div class="zeile"><b>Nächster Schritt</b>${esc(a.weiter)}</div>` : ''}${a.zuletzt ? `<div class="zeile"><b>Zuletzt geändert</b>${esc(wann(a.zuletzt))}</div>` : ''}
     ${du.length ? `<h3>Für dich</h3><div class="liste">${du.map(aufgabeHtml).join('')}</div>` : ''}
